@@ -91,21 +91,23 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
             if st.update.newer().is_some() {
                 v = vec![i(g::DOWNLOAD, tr("Update Smooth"), Act::Open(What::Update)), None];
             }
-            v.extend([
-                i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))),
-                i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))),
-                None,
-                i(g::FOLDER, "WinRust Explorer", Act::Url(r"C:\Program Files\winrust-files\rs-files.exe".into())),
-                i(g::SETTINGS, "WinRust Settings", Act::Url(r"C:\Program Files\rust-settings\rust-settings.exe".into())),
-                i(g::KEYBOARD, "WinRust Shortcuts", Act::Url(r"C:\Program Files\rust-shortcuts\rust-shortcuts.exe".into())),
-                i(g::DISK, "Krokiet", Act::Url(format!(r"{}\Programs\Krokiet\krokiet.exe", std::env::var("LOCALAPPDATA").unwrap_or_default()))),
-                i(g::SPEED, "Argus", Act::Url(r"C:\Program Files\Argus\argus.exe".into())),
-                None,
-                i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
-                i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
-                None,
-                i(g::CLOSE, tr("Quit"), Act::Quit),
-            ]);
+            v.extend([i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General))), i(g::APPS, tr("What is on the bar"), Act::Open(What::Settings(Page::Bar))), None]);
+            let tools: Vec<_> = [
+                (g::FOLDER, "WinRust Explorer", r"C:\Program Files\winrust-files\rs-files.exe".to_string()),
+                (g::SETTINGS, "WinRust Settings", r"C:\Program Files\rust-settings\rust-settings.exe".to_string()),
+                (g::KEYBOARD, "WinRust Shortcuts", r"C:\Program Files\rust-shortcuts\rust-shortcuts.exe".to_string()),
+                (g::DISK, "Krokiet", format!(r"{}\Programs\Krokiet\krokiet.exe", std::env::var("LOCALAPPDATA").unwrap_or_default())),
+                (g::SPEED, "Argus", r"C:\Program Files\Argus\argus.exe".to_string()),
+            ]
+            .into_iter()
+            .filter(|(_, _, p)| std::path::Path::new(p).is_file())
+            .map(|(gl, label, p)| i(gl, label, Act::Url(p)))
+            .collect();
+            if !tools.is_empty() {
+                v.extend(tools);
+                v.push(None);
+            }
+            v.extend([i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())), i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer), None, i(g::CLOSE, tr("Quit"), Act::Quit)]);
             v
         }
         Menu::Language => {

@@ -6,7 +6,7 @@
 
 ![Тёмная тема Smooth: быстрые настройки, домашняя панель и Пуск над панелью](docs/images/dark.jpg)
 
-Репозиторий представляет собой форк и локальную сборку [fursonek/smooth](https://github.com/fursonek/smooth) `v0.6.0` (базовый коммит `f8599a8`, текущая версия форка `0.6.3`), адаптированную для совместной работы с [WinRust](https://github.com/HuhDept/WinRust) и дополненную улучшениями `Alt+Tab`, раскладки панели задач, индикатором раскладки клавиатуры и автообновлением из `DudorovDanila/smooth-winrust`.
+Репозиторий представляет собой форк и локальную сборку [fursonek/smooth](https://github.com/fursonek/smooth) `v0.6.0` (базовый коммит `f8599a8`, текущая версия форка `0.6.4`), адаптированную для совместной работы с [WinRust](https://github.com/HuhDept/WinRust) и дополненную улучшениями `Alt+Tab`, раскладки панели задач, индикатором раскладки клавиатуры и автообновлением из `DudorovDanila/smooth-winrust`.
 
 Smooth полностью заменяет штатную панель задач Windows 11, меню «Пуск», переключатель `Alt+Tab` и быстрые настройки одним нативным исполняемым файлом без браузерного движка, сторонних сервисов и учётных записей.
 
@@ -23,8 +23,8 @@ Smooth полностью заменяет штатную панель зада�
 
 ### 2. Интеграция экосистемы WinRust
 - `Win+E` запускает **WinRust Explorer** (`C:\Program Files\winrust-files\rs-files.exe`) с автоматическим откатом на `explorer.exe`.
-- `Win+I` запускает **WinRust Settings** (`C:\Program Files\rust-settings\rust-settings.exe`) с откатом на `ms-settings:`.
-- В контекстное меню панели добавлены быстрые пункты запуска **WinRust Explorer**, **WinRust Settings**, **WinRust Shortcuts**, **Krokiet** и **Argus**.
+- `Win+I` и шестерёнка в «Пуске» запускают **WinRust Settings** (`C:\Program Files\rust-settings\rust-settings.exe`) с автоматическим откатом на `ms-settings:` (ПКМ по шестерёнке в «Пуске» открывает штатные Настройки Windows).
+- В контекстное меню панели автоматически добавляются быстрые пункты запуска **WinRust Explorer**, **WinRust Settings**, **WinRust Shortcuts**, **Krokiet** и **Argus** (показываются только если соответствующая программа установлена).
 - Включён безопасный скрипт [Switch-Folders.ps1](Switch-Folders.ps1) для переключения ассоциаций папок и дисков в `HKCU` с резервной копией и откатом.
 
 ### 3. Закрытие окон крестиком в `Alt+Tab`

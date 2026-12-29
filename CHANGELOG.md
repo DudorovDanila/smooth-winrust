@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.4
+
+### Better
+
+- **Start menu gear → WinRust Settings:** The settings gear in the Start footer now opens WinRust Settings (`rust-settings.exe`) when installed, with right-click opening standard Windows Settings (`ms-settings:`) and automatic fallback to Windows Settings on PCs without WinRust.
+- **Conditional WinRust/tool entries in bar menu:** WinRust Explorer, WinRust Settings, WinRust Shortcuts, Krokiet, and Argus are now shown in the bar right-click menu only when their executables are installed on the PC.
+
 ## 0.6.3
 
 ### Better

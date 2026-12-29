@@ -72,14 +72,22 @@ pub fn draw(ui: &mut Ui) {
     ui.center(&initial, pic, 13.5, 600, c.on_accent);
     ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
     ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
-    for (gl, l, act) in [
+    let winrust_settings = r"C:\Program Files\rust-settings\rust-settings.exe";
+    let settings_btn = if std::path::Path::new(winrust_settings).is_file() {
+        (g::SETTINGS, "WinRust Settings", Act::Url(winrust_settings.into()), Act::Url("ms-settings:".into()))
+    } else {
+        (g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into()), Act::None)
+    };
+    for (gl, l, act, alt) in [
         // Behind a menu, so that no single click turns the computer off.
-        (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),
-        (g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
-        (g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into())),
+        (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power)), Act::None),
+        (g::LOCK, tr("Lock"), Act::Session(Session::Lock), Act::None),
+        settings_btn,
     ] {
         let b = foot.cut_right(40.0);
-        ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
+        let s = ui.icon_button(b.center(36.0, 36.0), gl, l, act);
+        s.alt = alt;
+        s.tip = Some(l.into());
     }
 }
 fn recent(st: &State) -> usize {
