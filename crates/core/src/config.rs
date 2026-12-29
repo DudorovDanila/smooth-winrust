@@ -196,6 +196,10 @@ pub struct Bar {
     pub pill_in_corner: bool,
     /// Show the active keyboard layout (`RU` / `EN`) inside the status island.
     pub keyboard_layout: bool,
+    /// Show the mini history sparkline inside the CPU bar island.
+    pub cpu_chart: bool,
+    /// Show the "free" word next to free disk space inside the disk bar island.
+    pub disk_label: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -353,6 +357,8 @@ impl Default for Bar {
             center_apps: false,
             pill_in_corner: false,
             keyboard_layout: true,
+            cpu_chart: false,
+            disk_label: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -511,6 +517,9 @@ mod tests {
         c.bar.pill_in_corner = true;
         assert!(c.bar.keyboard_layout);
         c.bar.keyboard_layout = false;
+        assert!(!c.bar.cpu_chart && !c.bar.disk_label);
+        c.bar.cpu_chart = true;
+        c.bar.disk_label = true;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

@@ -351,17 +351,22 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         Island::Cpu => {
             let v = st.stats.cpu;
+            if !st.cfg.bar.cpu_chart {
+                f.gap(2.0);
+            }
             f.icon(g::CPU, 15.0, c.dim);
             f.gap(7.0);
             f.sized(&percent(v), "88%", 13.0, 600, c.text);
-            f.gap(8.0);
-            f.add(52.0, |ui, r| {
-                let mut h: Vec<f32> = st.cpu.iter().copied().collect();
-                while h.len() < 30 {
-                    h.insert(0, 0.0);
-                }
-                ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
-            });
+            if st.cfg.bar.cpu_chart {
+                f.gap(8.0);
+                f.add(52.0, |ui, r| {
+                    let mut h: Vec<f32> = st.cpu.iter().copied().collect();
+                    while h.len() < 30 {
+                        h.insert(0, 0.0);
+                    }
+                    ui.p.chart(rect(r.x, 11.0, r.w, r.h - 22.0), &h[h.len() - 30..], 1.6, load_color(&c, v), true);
+                });
+            }
         }
         Island::Disk => {
             let d = st.stats.disks.first().cloned().unwrap_or_default();
@@ -371,8 +376,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     gauge(f, v, g::DISK);
                     f.gap(8.0);
                     f.text(&bytes(d.free), 13.0, 600, c.text);
-                    f.gap(5.0);
-                    f.text(tr("free"), 12.5, 400, c.dim);
+                    if st.cfg.bar.disk_label {
+                        f.gap(5.0);
+                        f.text(tr("free"), 12.5, 400, c.dim);
+                    }
                 }
                 DiskShows::Activity => {
                     gauge(f, d.busy, g::DISK);
@@ -820,5 +827,21 @@ mod tests {
         assert_eq!(with_ru, with_en, "switching RU <-> EN must not shift the bar");
         st.cfg.bar.keyboard_layout = false;
         assert_eq!(size(&st, &sh, ctx, Island::Status).0, without);
+    }
+
+    #[test]
+    fn compact_cpu_and_disk_islands_omit_chart_and_free_label_by_default() {
+        use super::*;
+        use smooth_compose::Gfx;
+        let sh = Gfx::fonts().unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let mut st = State::new(Default::default(), look);
+        let compact_cpu = size(&st, &sh, ctx, Island::Cpu).0;
+        let compact_disk = size(&st, &sh, ctx, Island::Disk).0;
+        st.cfg.bar.cpu_chart = true;
+        st.cfg.bar.disk_label = true;
+        assert!(size(&st, &sh, ctx, Island::Cpu).0 >= compact_cpu + 50.0);
+        assert!(size(&st, &sh, ctx, Island::Disk).0 > compact_disk + 15.0);
     }
 }

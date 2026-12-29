@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.3
+
+### Better
+
+- **Compact Disk and Processor islands:** Removed the “free” / «свободно» word from the Disk island and the mini sparkline chart from the Processor island by default for a cleaner, more compact bar. Both can be toggled back on under *Settings → Bar* (`bar.disk_label` and `bar.cpu_chart`); clicking Processor still opens the full chart panel.
+
 ## 0.6.2
 
 ### New
