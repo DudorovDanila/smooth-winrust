@@ -4,7 +4,7 @@ use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, Island};
-use smooth_core::layout::{fit_apps, grow, row, Item, Placed};
+use smooth_core::layout::{fit_apps, grow, row, row_anchored, Item, Placed};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
 
@@ -17,7 +17,8 @@ pub const STRIP: f32 = bar::PILL_H + MARGIN * 2.0 - 4.0;
 /// `grown`: an island that has turned into a panel of that size; the others make room for it.
 pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f32, f32))>) -> Vec<(Island, Rect)> {
     let order = &st.cfg.bar.order;
-    let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
+    let mid_kind = if st.cfg.bar.center_apps { Island::Apps } else { Island::Pill };
+    let mid = order.iter().position(|i| *i == mid_kind).unwrap_or(0);
     let mut items: Vec<_> = order.iter().map(|i| Item { kind: *i, w: if *i == Island::Apps { 0.0 } else { bar::size(st, sh, *ctx, *i).0 } }).collect();
     // Keep the user's position in the order even when all favourite apps are closed.
     items.retain(|i| i.kind != Island::Tray || i.w > 0.0);
@@ -30,7 +31,7 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         if ctx.apps >= n.min(4) && room >= least {
             break;
         }
-        // Too tight: apps matter more than the widgets, and those furthest from the pill go first.
+        // Too tight: apps matter more than the widgets, and those furthest from the centre go first.
         let far = |i: &Item<Island>| order.iter().position(|o| *o == i.kind).unwrap_or(mid).abs_diff(mid);
         let Some(out) = items.iter().filter(|i| !i.kind.fixed()).max_by_key(|i| far(i)).map(|i| i.kind) else { break };
         items.retain(|i| i.kind != out);
@@ -38,29 +39,73 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = bar::size(st, sh, *ctx, Island::Apps).0;
     }
-    // At the end of the row, the button for the desktop goes to the corner, where Windows has its own. The rest stays in the middle.
-    let corner = items.pop_if(|i| i.kind == Island::ShowDesktop).map(|i| Placed { kind: i.kind, x: (ctx.w - MARGIN - i.w).floor(), w: i.w });
-    let mut placed = row(&items, ctx.w, GAP);
-    let corner = corner.filter(|c| {
-        let room = placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x);
-        if !room {
-            items.push(Item { kind: c.kind, w: c.w });
-            placed = row(&items, ctx.w, GAP);
-        }
-        room
-    });
-    if let Some((i, s)) = grown {
-        // A panel stays over its island, and one from the side opens away from the pill.
-        let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-        let hold = match at.cmp(&mid) {
-            Ordering::Less => 1.0,
-            Ordering::Equal => 0.5,
-            Ordering::Greater => 0.0,
-        };
-        placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
+    // Islands pinned to the right corner (stored left-to-right).
+    let mut right_edge = ctx.w - MARGIN;
+    let mut corners: Vec<Placed<Island>> = vec![];
+    // At the end of the row, the button for the desktop goes to the corner, where Windows has its own.
+    if let Some(sd) = items.pop_if(|i| i.kind == Island::ShowDesktop) {
+        let x = (right_edge - sd.w).floor();
+        corners.push(Placed { kind: sd.kind, x, w: sd.w });
+        right_edge = x - GAP;
     }
-    // Like everything next to a panel, it leaves when there is no room for both.
-    placed.extend(corner.filter(|c| placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x)));
+    if st.cfg.bar.pill_in_corner {
+        if let Some(pos) = items.iter().position(|i| i.kind == Island::Pill) {
+            let p = items.remove(pos);
+            let x = (right_edge - p.w).floor();
+            corners.insert(0, Placed { kind: p.kind, x, w: p.w });
+            right_edge = x - GAP;
+        }
+    }
+    let place_row = |items: &[Item<Island>], right_limit: f32| {
+        if st.cfg.bar.center_apps {
+            row_anchored(items, Island::Apps, ctx.w, GAP, MARGIN, right_limit)
+        } else {
+            row(items, ctx.w, GAP)
+        }
+    };
+    let mut placed = place_row(&items, right_edge);
+    if !corners.is_empty() && !placed.last().is_none_or(|p| p.x + p.w + GAP <= corners[0].x) {
+        for c in corners.drain(..) {
+            items.push(Item { kind: c.kind, w: c.w });
+        }
+        placed = place_row(&items, ctx.w - MARGIN);
+    }
+    if let Some((i, s)) = grown {
+        if let Some(pos) = corners.iter().position(|c| c.kind == i) {
+            let x = (ctx.w - MARGIN - s.0).max(MARGIN).round();
+            let grown_corner = Placed { kind: i, x, w: s.0 };
+            if !placed.last().is_none_or(|p| p.x + p.w + GAP <= grown_corner.x) {
+                let mut kept = Vec::with_capacity(placed.len());
+                let mut edge = grown_corner.x;
+                for p in placed.into_iter().rev() {
+                    edge -= GAP + p.w;
+                    if edge < MARGIN {
+                        break;
+                    }
+                    kept.insert(0, Placed { x: edge, ..p });
+                }
+                placed = kept;
+            }
+            corners.remove(pos);
+            corners.retain(|c| grown_corner.x + grown_corner.w + GAP <= c.x);
+            placed.push(grown_corner);
+        } else {
+            // A panel stays over its island, and one from the side opens away from the centre.
+            let at = order.iter().position(|o| *o == i).unwrap_or(mid);
+            let hold = match at.cmp(&mid) {
+                Ordering::Less => 1.0,
+                Ordering::Equal => 0.5,
+                Ordering::Greater => 0.0,
+            };
+            placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
+        }
+    }
+    // Like everything next to a panel, corner islands leave when there is no room for both.
+    for c in corners {
+        if placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x) {
+            placed.push(c);
+        }
+    }
     let bottom = st.cfg.bar.edge == Edge::Bottom;
     let line = if bottom { ctx.h - MARGIN - bar::PILL_H / 2.0 } else { MARGIN + bar::PILL_H / 2.0 };
     let place = |p: Placed<Island>| {
@@ -247,6 +292,49 @@ mod tests {
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() < 720.0);
             let r = at(&st, ctx, x, 767.0, (200.0, 300.0));
             assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.bottom() <= ctx.h);
+        }
+    }
+    #[test]
+    fn apps_stay_centred_while_pill_goes_to_the_right_corner() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(2560.0, 1440.0);
+        st.cfg.bar.order = vec![Island::Disk, Island::Memory, Island::Cpu, Island::Apps, Island::Status, Island::Ai, Island::Pill];
+        st.cfg.bar.center_apps = true;
+        st.cfg.bar.pill_in_corner = true;
+        let v = islands(&st, &sh, &mut ctx, None);
+        let at = |k: Island| v.iter().find(|(i, _)| *i == k).unwrap().1;
+        let (cpu, apps, status, pill) = (at(Island::Cpu), at(Island::Apps), at(Island::Status), at(Island::Pill));
+        assert!((apps.cx() - 1280.0).abs() <= 1.0, "apps should be centred: {apps:?}");
+        assert!((cpu.right() + GAP - apps.x).abs() <= 1.0, "system stats sit immediately to the left of apps");
+        assert!((apps.right() + GAP - status.x).abs() <= 1.0, "clock/status sits immediately to the right of apps");
+        assert!((ctx.w - MARGIN - 1.0..=ctx.w - MARGIN).contains(&pill.right()), "pill sits in the right corner: {pill:?}");
+        for pair in v.windows(2) {
+            assert!(pair[0].1.right() + GAP <= pair[1].1.x + 0.5, "no overlap: {:?} {:?}", pair[0], pair[1]);
+        }
+        // Growing the pill keeps it anchored to the right corner without moving apps.
+        for grown in [Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0)))] {
+            let v = islands(&st, &sh, &mut ctx, grown);
+            for (i, r) in &v {
+                assert!(r.x >= MARGIN - 0.5 && r.right() <= ctx.w - MARGIN + 0.5, "{i:?} {r:?}");
+            }
+            for pair in v.windows(2) {
+                assert!(pair[0].1.right() + GAP <= pair[1].1.x + 0.5, "no overlap when grown: {:?} {:?}", pair[0], pair[1]);
+            }
+            let apps_now = v.iter().find(|(i, _)| *i == Island::Apps).unwrap().1;
+            assert_eq!(apps_now.x, apps.x, "apps stays put when a side panel opens");
+        }
+        // Even on narrow screens nothing overflows or overlaps.
+        for w in [1920.0, 1366.0, 1080.0, 800.0] {
+            for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0)))] {
+                let mut ctx = screen(w, 900.0).0;
+                let v = islands(&st, &sh, &mut ctx, grown);
+                for (i, r) in &v {
+                    assert!(r.x >= 0.0 && r.right() <= w && r.y >= 0.0 && r.bottom() <= 900.0, "{i:?} {r:?} on {w}");
+                }
+                for pair in v.windows(2) {
+                    assert!(pair[0].1.right() + GAP <= pair[1].1.x + 0.5, "overlap on {w}: {:?} {:?}", pair[0], pair[1]);
+                }
+            }
         }
     }
 }

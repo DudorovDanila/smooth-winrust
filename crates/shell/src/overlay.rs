@@ -46,7 +46,7 @@ pub struct Cargo {
 
 /// Which island a panel grows out of, if it does.
 pub fn grows_from(st: &State, w: &What) -> Option<Island> {
-    if st.cfg.bar.floating_panels {
+    if st.cfg.bar.floating_panels || st.cfg.bar.pill_in_corner && matches!(w, What::Start | What::Clips) {
         None
     } else {
         panel_owner(w)
@@ -333,7 +333,7 @@ impl Overlay {
                 });
             }
         }
-        if self.alone {
+        if self.alone && !st.cfg.bar.pill_in_corner {
             if let Some(p) = places.iter_mut().find(|p| p.0 == Island::Pill) {
                 p.1.x = ((self.ctx.w - p.1.w) / 2.0).round();
             }
@@ -414,7 +414,7 @@ impl Overlay {
                 What::Menu(_) => layout::at(st, cx.ctx, p.from.x, p.from.y, s),
                 // Magnified apps reach above the bar.
                 What::Tip(_) => layout::above(st, cx.ctx, p.from, s, if apps.is_some_and(|a| a.contains(p.from.cx(), p.from.cy())) { 19.0 } else { 9.0 }),
-                w if st.cfg.bar.floating_panels && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
+                w if grows_from(st, w).is_none() && panel_owner(w).is_some() => layout::popover(st, cx.ctx, p.from, s),
                 _ => layout::above(st, cx.ctx, p.from, s, 10.0),
             }
         };
@@ -621,7 +621,7 @@ impl Overlay {
     /// too: the edge is easy to hit, and the pointer is there when it has called the bar. The button for the
     /// desktop has all of its corner.
     fn to_the_edge(&self, st: &State, i: Island, r: Rect) -> Rect {
-        let corner = i == Island::ShowDesktop && r.right() > self.ctx.w - layout::MARGIN - 1.0;
+        let corner = matches!(i, Island::ShowDesktop | Island::Pill) && r.right() > self.ctx.w - layout::MARGIN - 1.0;
         let r = if corner { rect(r.x, r.y, self.ctx.w - r.x, r.h) } else { r };
         match st.cfg.bar.edge {
             Edge::Bottom => rect(r.x, r.cy(), r.w, self.ctx.h - r.cy()),
@@ -997,6 +997,11 @@ mod tests {
             assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), (!floating).then_some(Island::Status));
             assert_eq!(grows_from(&st, &What::Widget(Island::Github)), None);
         }
+        st.cfg.bar.pill_in_corner = true;
+        assert_eq!(grows_from(&st, &What::Start), None);
+        assert_eq!(grows_from(&st, &What::Clips), None);
+        assert_eq!(grows_from(&st, &What::Home), Some(Island::Pill));
+        assert_eq!(grows_from(&st, &What::Quick(Quick::Main)), Some(Island::Status));
     }
     #[test]
     fn the_bar_leaves_only_when_nobody_needs_it() {

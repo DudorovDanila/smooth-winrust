@@ -274,6 +274,7 @@ impl Machine {
                 let k = match vk {
                     0x56 if on.clips && !self.shift => Some(Key::Clips),
                     _ if !on.win => None,
+                    0x45 | 0x49 if !self.shift => Some(Key::Native(vk, false)),
                     0x31..=0x39 => Some(Key::App(vk as usize - 0x31, self.shift)),
                     0x41 if !self.shift => Some(Key::Quick),
                     0x42 if !self.shift => Some(Key::Tray),
@@ -452,8 +453,14 @@ mod tests {
     }
     #[test]
     fn windows_shortcuts_stay_with_windows() {
-        // Win+E, Win+Shift+S
-        for keys in [&[(LWIN, true), (0x45, true), (0x45, false), (LWIN, false)][..], &[(LWIN, true), (VK_LSHIFT.0, true), (0x53, true), (0x53, false), (VK_LSHIFT.0, false), (LWIN, false)]] {
+        for key in [VK_E.0, VK_I.0] {
+            let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (key, true), (key, true), (key, false), (LWIN, false)]);
+            assert_eq!(v[1].key, Some(Key::Native(key, false)));
+            assert!(v[1..4].iter().all(|v| v.swallow));
+            assert!(v[2..].iter().all(|v| v.key.is_none()));
+        }
+        // Win+R, Win+Shift+S
+        for keys in [&[(LWIN, true), (VK_R.0, true), (VK_R.0, false), (LWIN, false)][..], &[(LWIN, true), (VK_LSHIFT.0, true), (0x53, true), (0x53, false), (VK_LSHIFT.0, false), (LWIN, false)]] {
             assert!(run(&mut Machine::default(), &ALL, keys).iter().all(|v| *v == Verdict::default()));
         }
     }

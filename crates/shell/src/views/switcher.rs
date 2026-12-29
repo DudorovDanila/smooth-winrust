@@ -66,11 +66,15 @@ pub fn draw(ui: &mut Ui) {
         let s = ui.spot(r, &win.title, 16.0, Act::Window(*hwnd));
         s.role = Role::Radio(on);
         s.glow = None;
-        let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
+        let mut t = rect(r.x + 10.0, r.y + 4.0, r.w - 14.0, 24.0);
         ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
         t.cut_left(7.0);
-        if i < 9 {
-            ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
+        let close = t.cut_right(24.0);
+        ui.p.icon(g::CLOSE, close, 12.0, c.dim);
+        ui.spot(close, &format!("{} {}", tr("Close"), win.title), close.h / 2.0, Act::CloseWindow(*hwnd));
+        if i < 9 && t.w > 40.0 {
+            t.cut_right(2.0);
+            ui.center(&(i + 1).to_string(), t.cut_right(16.0), 11.0, 600, c.faint);
         }
         ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
         let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
@@ -111,6 +115,41 @@ mod tests {
         })
         .unwrap();
         assert_eq!(shown, [1, 2]);
+    }
+
+    #[test]
+    fn every_switcher_tile_has_a_close_button_above_its_preview() {
+        use windows::Win32::System::WinRT::*;
+        let queue = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
+        let _queue = unsafe { CreateDispatcherQueueController(queue) }.unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        for (hwnd, title) in [(10, "Browser"), (20, "Notes")] {
+            st.wins.push(smooth_platform::wins::Win { hwnd, title: title.into(), aumid: String::new(), exe: String::new(), pid: 1, minimized: false, monitor: 0 });
+            st.switch.push(hwnd);
+        }
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let (w, h) = size(&st, ctx);
+        let mut out = Out::default();
+        let gfx = smooth_compose::Gfx::new().unwrap();
+        gfx.offscreen(w.ceil() as u32, h.ceil() as u32, 1.0, |p| {
+            p.inner(rect(0.0, 0.0, w, h), |p| {
+                let mut ui = Ui::new(p, &st, ctx);
+                draw(&mut ui);
+                out = ui.out;
+            })
+        })
+        .unwrap();
+        for (idx, hwnd) in [10isize, 20].into_iter().enumerate() {
+            let tile_pos = out.spots.iter().position(|s| matches!(s.act, Act::Window(h) if h == hwnd)).unwrap();
+            let close_pos = out.spots.iter().position(|s| matches!(s.act, Act::CloseWindow(h) if h == hwnd)).unwrap();
+            assert!(close_pos > tile_pos, "close button must sit above the tile for hit testing");
+            let tile = out.spots[tile_pos].r;
+            let close = out.spots[close_pos].r;
+            let thumb = out.thumbs[idx].1;
+            assert!(tile.contains(close.cx(), close.cy()));
+            assert!(close.bottom() <= thumb.y, "close button must stay clear of live thumbnail");
+        }
     }
 
     #[test]

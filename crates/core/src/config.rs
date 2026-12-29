@@ -190,6 +190,10 @@ pub struct Bar {
     pub apps_on: AppsOn,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
+    /// Keep the apps island in the horizontal centre of the screen when room allows.
+    pub center_apps: bool,
+    /// Pin the pill to the right corner of the bar.
+    pub pill_in_corner: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -344,6 +348,8 @@ impl Default for Bar {
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
+            center_apps: false,
+            pill_in_corner: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -498,6 +504,8 @@ mod tests {
         c.bar.pins = Some(vec!["a".into()]);
         assert!(!Config::parse("[bar]\nall_screens = false").bar.floating_panels);
         c.bar.floating_panels = true;
+        c.bar.center_apps = true;
+        c.bar.pill_in_corner = true;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

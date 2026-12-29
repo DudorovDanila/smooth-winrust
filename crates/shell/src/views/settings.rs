@@ -249,6 +249,19 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            let ru = smooth_core::i18n::language_code() == "ru";
+            l.toggle(
+                if ru { "Программы по центру" } else { "Center apps on the bar" },
+                if ru { "Держит панель программ по центру экрана" } else { "Keeps the apps island in the horizontal centre of the screen" },
+                cfg.bar.center_apps,
+                |c| c.bar.center_apps ^= true,
+            );
+            l.toggle(
+                if ru { "Музыка и пилюля в правом углу" } else { "Pin pill to the right corner" },
+                if ru { "Закрепляет пилюлю с музыкой и уведомлениями в правом углу" } else { "Keeps the music and alerts pill in the right corner" },
+                cfg.bar.pill_in_corner,
+                |c| c.bar.pill_in_corner ^= true,
+            );
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),
@@ -304,7 +317,7 @@ fn rows(l: &mut List, p: Page) {
                 "",
                 picks!(cfg.search.engine, search.engine; "Google" => Engine::Google, "DuckDuckGo" => Engine::DuckDuckGo, "Bing" => Engine::Bing, "Brave" => Engine::Brave),
             );
-            l.toggle(tr("Find files"), tr("Uses the index Windows already keeps"), cfg.search.files, |c| c.search.files ^= true);
+            l.toggle(tr("Find files"), "WinRust · Rust Search  →  Windows Search", cfg.search.files, |c| c.search.files ^= true);
             l.section(tr("Start"));
             l.toggle(tr("Show recent files"), "", cfg.search.recent, |c| c.search.recent ^= true);
             l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);

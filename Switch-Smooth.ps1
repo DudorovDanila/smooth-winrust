@@ -1,0 +1,89 @@
+#requires -Version 5.1
+param([Parameter(Mandatory)][ValidateSet('Original', 'RustSearch', 'Tools', 'Custom')][string]$Version)
+
+$ErrorActionPreference = 'Stop'
+$directory = Join-Path $env:LOCALAPPDATA 'Programs\Smooth'
+$app = Join-Path $directory 'smooth.exe'
+$files = @{
+    Custom = Join-Path $PSScriptRoot 'out\smooth-custom.exe'
+    Tools = Join-Path $PSScriptRoot 'out\smooth-tools.exe'
+    Original = Join-Path $directory 'smooth-0.6.0.original.bak'
+    RustSearch = Join-Path $PSScriptRoot 'out\smooth.exe'
+}
+$hashes = @{
+    Custom = '24DC536BD4E819EFA907A578ABEFD37936D3B588F8797E4600F7FC8515448FA9'
+    Tools = '7E2CF0CB630956ADE1FAB373363654C44DF1E892EC7CBFE9282D796C14E0EA4F'
+    Original = 'BF679294D0C67624F6A3B18CB7696F0D0ABE8DAB573194613A09F0ADFE42CFC8'
+    RustSearch = 'FEEA456AA056D1813ABE29E230178B79F756147EA3B115FDFB541C9C3F8965B7'
+}
+
+function Confirm-SmoothFile([string]$Path, [string]$Expected) {
+    $item = Get-Item -LiteralPath $Path
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint -or (Get-FileHash -LiteralPath $Path).Hash -ne $Expected) {
+        throw "Unexpected Smooth file, refusing to replace it. $Path"
+    }
+}
+function Get-SmoothProcesses {
+    Get-Process -Name smooth -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $app }
+}
+function Stop-SmoothPanel {
+    if (!(Get-SmoothProcesses)) { return }
+    $quit = Start-Process -FilePath $app -ArgumentList '--quit' -WindowStyle Hidden -PassThru
+    if (!$quit.WaitForExit(12000)) { throw 'Smooth quit timed out.' }
+    $end = [DateTime]::UtcNow.AddSeconds(9)
+    while ((Get-SmoothProcesses) -and [DateTime]::UtcNow -lt $end) { Start-Sleep -Milliseconds 150 }
+    if (Get-SmoothProcesses) { throw 'Smooth is still running. No forced termination.' }
+}
+function Start-SmoothPanel {
+    $panel = Start-Process -FilePath $app -WorkingDirectory $directory -PassThru
+    Start-Sleep -Seconds 4
+    if ($panel.HasExited -or !(Get-SmoothProcesses | Where-Object { $_.Id -ne $panel.Id })) {
+        throw 'The panel or its watchdog did not start.'
+    }
+    "Running Smooth PID $($panel.Id)"
+}
+function Set-SmoothBinary([string]$Choice) {
+    $stage = Join-Path $directory ("smooth-" + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::Copy($files[$Choice], $stage, $false)
+        Confirm-SmoothFile $stage $hashes[$Choice]
+        Move-Item -LiteralPath $stage -Destination $app -Force
+    } finally {
+        if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage }
+    }
+}
+
+if ($env:SMOOTH_HOME -or $env:SMOOTH_TEST) { throw 'Run this outside any portable or test session.' }
+if ((Get-FileHash -LiteralPath $app).Hash -eq $hashes[$Version]) {
+    "Already installed: $Version"
+    return
+}
+$installedHash=(Get-FileHash -LiteralPath $app).Hash
+$old = $hashes.Keys | Where-Object { $hashes[$_] -eq $installedHash }
+if (!$old) {throw 'Unknown installed version'}
+if ($old -ne 'Original') { Confirm-SmoothFile $files[$old] $hashes[$old] }
+Confirm-SmoothFile $app $hashes[$old]
+if ($old -eq 'Original' -and !(Test-Path -LiteralPath $files.Original)) {
+    [IO.File]::Copy($app, $files.Original, $false)
+}
+Confirm-SmoothFile $files.Original $hashes.Original
+Confirm-SmoothFile $files[$Version] $hashes[$Version]
+$changed = $false
+Stop-SmoothPanel
+try {
+    Confirm-SmoothFile $app $hashes[$old]
+    Set-SmoothBinary $Version
+    $changed = $true
+    Confirm-SmoothFile $app $hashes[$Version]
+    Start-SmoothPanel
+    "Installed $Version. Original: $($files.Original)"
+} catch {
+    $failure = $_
+    if ($changed) {
+        Stop-SmoothPanel
+        Set-SmoothBinary $old
+    }
+    Confirm-SmoothFile $app $hashes[$old]
+    if (!(Get-SmoothProcesses)) { Start-SmoothPanel }
+    throw $failure
+}

@@ -258,7 +258,7 @@ impl App {
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
         // Pointing chooses in the switcher only after the cursor has moved.
-        if let (Some(What::Switcher), Some(Act::Window(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
+        if let (Some(What::Switcher), Some(Act::Window(w) | Act::CloseWindow(w))) = (self.panel(), spot.as_ref().map(|s| &s.act)) {
             if self.switch_cursor.is_none() {
                 if let Some(i) = self.st.switch.iter().position(|x| x == w).filter(|i| *i != self.st.selected) {
                     self.st.selected = i;
@@ -1119,7 +1119,14 @@ impl App {
         };
         self.close(false);
         util::thread("open", move || {
-            util::run(program, "", false);
+            let alternative = match k {
+                VK_E => Some(r"C:\Program Files\winrust-files\rs-files.exe"),
+                VK_I => Some(r"C:\Program Files\rust-settings\rust-settings.exe"),
+                _ => None,
+            };
+            if !alternative.is_some_and(|p| std::path::Path::new(p).is_file() && util::open(p)) {
+                util::run(program, "", false);
+            }
         });
     }
     fn choose(&mut self, by: isize) {
@@ -1187,10 +1194,11 @@ impl App {
     fn go_switcher(&mut self, dy: f32) {
         let Some((n, slot)) = self.front() else { return };
         let Some(s) = self.screens[n].surface(slot) else { return };
-        let Some(here) = s.page.out.spots.get(self.st.selected).map(|s| s.r) else { return };
-        let best = s.page.out.spots.iter().enumerate().filter(|(_, s)| (s.r.y - here.y) * dy > 1.0).min_by(|a, b| {
+        let tiles: Vec<Rect> = s.page.out.spots.iter().filter(|s| matches!(s.act, Act::Window(_))).map(|s| s.r).collect();
+        let Some(&here) = tiles.get(self.st.selected) else { return };
+        let best = tiles.iter().enumerate().filter(|(_, r)| (r.y - here.y) * dy > 1.0).min_by(|a, b| {
             let d = |r: &Rect| (r.y - here.y).abs() * 10.0 + (r.cx() - here.cx()).abs();
-            d(&a.1.r).total_cmp(&d(&b.1.r))
+            d(a.1).total_cmp(&d(b.1))
         });
         if let Some((i, _)) = best {
             self.st.selected = i;

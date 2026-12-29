@@ -164,7 +164,20 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     v
 }
 pub fn sort(v: &mut [Hit]) {
-    v.sort_by(|a, b| b.score.cmp(&a.score).then(a.title.len().cmp(&b.title.len())));
+    // Keep the index's ordering among files. Only seven rows are reachable in Start.
+    let file = |h: &Hit| matches!(h.icon, IconRef::File(_));
+    v.sort_by_key(|h| (std::cmp::Reverse(h.score), if file(h) { 0 } else { h.title.len() }));
+    let rows = crate::views::start::ROWS;
+    if v.len() > rows {
+        // Keep the top app/command intact but make two file hits reachable on broad searches.
+        for (index, slot) in (rows - 2..rows).enumerate() {
+            if v[..=slot].iter().filter(|h| file(h)).count() <= index {
+                if let Some(next) = v[slot + 1..].iter().position(file) {
+                    v[slot..=slot + 1 + next].rotate_right(1);
+                }
+            }
+        }
+    }
 }
 /// Recompute search results after the app list changed, keeping file hits that arrived earlier.
 pub fn refresh(st: &State, query: &str, previous: &[Hit]) -> Vec<Hit> {
@@ -184,6 +197,53 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
         st
+    }
+    #[test]
+    fn files_stay_visible_after_an_app_refresh() {
+        let mut st = state();
+        st.apps = (0..15).map(|i| smooth_platform::apps::App { id: format!("game{i}"), name: format!("Game {i}"), ..Default::default() }).collect();
+        let mut hits = results(&st, "game");
+        let first = hits[0].title.clone();
+        for name in ["game.config", "games", "gamepad"] {
+            hits.push(file_hit(&smooth_platform::files::Hit { name: name.into(), path: format!("D:\\{name}"), folder: false }));
+        }
+        sort(&mut hits);
+        for list in [&hits, &refresh(&st, "game", &hits)] {
+            assert_eq!(list[0].title, first);
+            assert_eq!(list[5].title, "game.config");
+            assert_eq!(list[6].title, "games");
+        }
+    }
+    #[test]
+    #[ignore = "requires running Rust Search indexes and SMOOTH_RS_TARGETS (one absolute path per line)"]
+    fn live_rust_search() {
+        use crate::jobs::{self, Link, Msg};
+        use smooth_platform::files::rust_search;
+        use std::{
+            path::Path,
+            time::{Duration, Instant},
+        };
+        let targets = std::env::var("SMOOTH_RS_TARGETS").unwrap();
+        assert!(!targets.trim().is_empty());
+        let st = state();
+        let (link, rx) = Link::new(0);
+        assert!(rust_search::search("no-such-file-707e5885cffb4cc4", 8).expect("no daemon").is_empty());
+        for target in targets.lines() {
+            let path = Path::new(target);
+            let q = path.file_name().unwrap().to_str().unwrap();
+            let start = Instant::now();
+            jobs::files(&link, q.into());
+            let Msg::Files(query, files) = rx.recv_timeout(Duration::from_secs(3)).unwrap() else { panic!("wrong reply") };
+            assert_eq!(query, q);
+            let f = files.iter().find(|f| f.path.eq_ignore_ascii_case(target)).unwrap_or_else(|| panic!("not returned: {q}"));
+            assert_eq!(f.folder, path.is_dir());
+            let mut list = results(&st, q);
+            list.extend(files.iter().map(file_hit));
+            sort(&mut list);
+            let row = list.iter().take(crate::views::start::ROWS).position(|h| matches!(&h.act, Act::Url(p) if p.eq_ignore_ascii_case(target))).expect("file off screen");
+            assert!(list[row].more.iter().any(|a| matches!(&a.2, Act::Reveal(p) if p.eq_ignore_ascii_case(target))));
+            eprintln!("{q:?}: row {}, folder={}, {:?}", row + 1, f.folder, start.elapsed());
+        }
     }
     #[test]
     fn the_obvious_answer_comes_first() {

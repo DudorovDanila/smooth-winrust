@@ -17,8 +17,42 @@ pub struct Placed<K> {
 
 /// A row of islands, centred as a whole.
 pub fn row<K: Copy>(items: &[Item<K>], width: f32, gap: f32) -> Vec<Placed<K>> {
+    if items.is_empty() {
+        return vec![];
+    }
     let total = items.iter().map(|i| i.w + gap).sum::<f32>() - gap;
     let mut x = ((width - total) / 2.0).round();
+    let mut out = Vec::with_capacity(items.len());
+    for i in items {
+        out.push(Placed { kind: i.kind, x, w: i.w });
+        x += i.w + gap;
+    }
+    out
+}
+
+/// A row of islands placed so `anchor` sits in the horizontal centre of `0..width`,
+/// clamped within `left..right` when one side is wider. Falls back to `row` if it does not fit.
+pub fn row_anchored<K: Copy + PartialEq>(items: &[Item<K>], anchor: K, width: f32, gap: f32, left: f32, right: f32) -> Vec<Placed<K>> {
+    let Some(at) = items.iter().position(|i| i.kind == anchor) else {
+        return row(items, width, gap);
+    };
+    let span = |slice: &[Item<K>]| -> f32 {
+        if slice.is_empty() {
+            0.0
+        } else {
+            slice.iter().map(|i| i.w + gap).sum::<f32>() - gap
+        }
+    };
+    let before_w = if at == 0 { 0.0 } else { span(&items[..at]) + gap };
+    let after_w = if at + 1 >= items.len() { 0.0 } else { span(&items[at + 1..]) + gap };
+    let anchor_w = items[at].w;
+    if before_w + anchor_w + after_w > right - left {
+        return row(items, width, gap);
+    }
+    let min_x = left + before_w;
+    let max_x = right - after_w - anchor_w;
+    let anchor_x = ((width - anchor_w) / 2.0).round().clamp(min_x, max_x);
+    let mut x = anchor_x - before_w;
     let mut out = Vec::with_capacity(items.len());
     for i in items {
         out.push(Placed { kind: i.kind, x, w: i.w });
@@ -182,5 +216,19 @@ mod tests {
         assert_eq!(b, (400, 420, 1120, 660));
         assert!(b.2 < 1920 && b.3 < 1080);
         assert_eq!(input_bounds(&[(-40, 1030, 2000, 1120, 18)], 1920, 1080), (0, 1030, 1920, 50));
+    }
+    #[test]
+    fn anchored_row_centres_its_anchor_and_clamps_to_bounds() {
+        let items = [it('d', 110.0), it('m', 130.0), it('c', 120.0), it('a', 400.0), it('s', 180.0)];
+        let p = row_anchored(&items, 'a', 2560.0, 8.0, 8.0, 2240.0);
+        assert!(even(&p));
+        let apps = p.iter().find(|x| x.kind == 'a').unwrap();
+        assert_eq!(apps.x, 1080.0, "apps stays at the exact centre despite asymmetric sides");
+        assert!(p[0].x >= 8.0 && p.last().unwrap().x + p.last().unwrap().w <= 2240.0);
+        // When the right limit is tight, the whole row shifts left just enough to stay clear.
+        let p = row_anchored(&items, 'a', 1400.0, 8.0, 8.0, 1080.0);
+        assert!(even(&p));
+        assert!(p[0].x >= 8.0);
+        assert!((p.last().unwrap().x + p.last().unwrap().w - 1080.0).abs() < 1e-3);
     }
 }

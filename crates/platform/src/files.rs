@@ -1,4 +1,6 @@
-//! Finding files through the index Windows already keeps. Nothing is indexed here.
+//! Indexed file search. Use Rust Search when available, with Windows Search as the fallback.
+pub mod rust_search;
+
 use windows::core::*;
 use windows::Storage::Search::*;
 use windows::Storage::*;
