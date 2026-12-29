@@ -72,7 +72,7 @@ pub fn draw(ui: &mut Ui) {
     ui.center(&initial, pic, 13.5, 600, c.on_accent);
     ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
     ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
-    let winrust_settings = r"C:\Program Files\rust-settings\rust-settings.exe";
+    let winrust_settings = crate::acts::WINRUST_SETTINGS;
     let settings_btn = if std::path::Path::new(winrust_settings).is_file() {
         (g::SETTINGS, "WinRust Settings", Act::Url(winrust_settings.into()), Act::Url("ms-settings:".into()))
     } else {

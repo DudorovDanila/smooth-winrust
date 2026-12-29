@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.5
+
+### Better
+
+- **Deep-link supported Settings actions to WinRust Settings:** Buttons and Start search entries for pages implemented by WinRust Settings — including **Disks → Free up space** (`storage`), **Wallpaper → Personalisation** (`wallpaper`), **Network / Wi-Fi**, **Bluetooth**, **Power**, **Display / Night light**, **Sound**, **Installed apps**, **Default apps**, **Windows Update**, **Windows Security**, and **About** — now open directly on the matching page in `WinRust Settings` when installed, with automatic fallback to standard Windows Settings on PCs without WinRust (and for Windows-only pages such as notification/location permissions and accounts).
+
 ## 0.6.4
 
 ### Better

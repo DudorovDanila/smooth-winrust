@@ -15,6 +15,38 @@ use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::RECT;
 
+pub const WINRUST_SETTINGS: &str = r"C:\Program Files\rust-settings\rust-settings.exe";
+
+/// Maps `ms-settings:` URIs that WinRust Settings implements natively to its CLI page argument.
+/// Bare `ms-settings:` and pages WinRust Settings does not implement stay on standard Windows Settings.
+pub(crate) fn winrust_settings_arg(uri: &str) -> Option<&'static str> {
+    match uri.trim().to_ascii_lowercase().as_str() {
+        "ms-settings:display" | "ms-settings:nightlight" => Some("display"),
+        "ms-settings:sound" => Some("sound"),
+        "ms-settings:powersleep" => Some("power"),
+        "ms-settings:storagesense" => Some("storage"),
+        "ms-settings:network" | "ms-settings:network-wifi" => Some("network"),
+        "ms-settings:bluetooth" => Some("bluetooth"),
+        "ms-settings:appsfeatures" => Some("apps"),
+        "ms-settings:defaultapps" => Some("defaultapps"),
+        "ms-settings:windowsupdate" => Some("update"),
+        "ms-settings:personalization-colors" => Some("personal"),
+        "ms-settings:personalization-background" => Some("wallpaper"),
+        "windowsdefender:" => Some("security"),
+        "ms-settings:about" => Some("about"),
+        _ => None,
+    }
+}
+
+fn open_url(u: &str) {
+    if let Some(page) = winrust_settings_arg(u) {
+        if std::path::Path::new(WINRUST_SETTINGS).is_file() && util::run(WINRUST_SETTINGS, page, false) {
+            return;
+        }
+    }
+    util::open(u);
+}
+
 /// Where an action was started.
 #[derive(Clone, Copy)]
 pub struct At {
@@ -363,7 +395,7 @@ impl App {
                         // Our own panel should not be in the picture.
                         std::thread::sleep(Duration::from_millis(350));
                     }
-                    util::open(&u);
+                    open_url(&u);
                 });
             }
             Act::Reveal(p) => {
@@ -653,5 +685,43 @@ impl App {
         self.st.todos.retain(|t| !(t.done && t.day < today));
         let old = self.st.now - 90 * 86400;
         self.st.own.retain(|e| e.start > old);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::winrust_settings_arg;
+
+    #[test]
+    fn maps_supported_settings_pages_to_winrust_and_keeps_unsupported_on_windows() {
+        assert_eq!(winrust_settings_arg("ms-settings:storagesense"), Some("storage"));
+        assert_eq!(winrust_settings_arg("MS-Settings:StorageSense"), Some("storage"));
+        assert_eq!(winrust_settings_arg("ms-settings:powersleep"), Some("power"));
+        assert_eq!(winrust_settings_arg("ms-settings:personalization-background"), Some("wallpaper"));
+        assert_eq!(winrust_settings_arg("ms-settings:personalization-colors"), Some("personal"));
+        assert_eq!(winrust_settings_arg("ms-settings:display"), Some("display"));
+        assert_eq!(winrust_settings_arg("ms-settings:nightlight"), Some("display"));
+        assert_eq!(winrust_settings_arg("ms-settings:sound"), Some("sound"));
+        assert_eq!(winrust_settings_arg("ms-settings:network"), Some("network"));
+        assert_eq!(winrust_settings_arg("ms-settings:network-wifi"), Some("network"));
+        assert_eq!(winrust_settings_arg("ms-settings:bluetooth"), Some("bluetooth"));
+        assert_eq!(winrust_settings_arg("ms-settings:appsfeatures"), Some("apps"));
+        assert_eq!(winrust_settings_arg("ms-settings:defaultapps"), Some("defaultapps"));
+        assert_eq!(winrust_settings_arg("ms-settings:windowsupdate"), Some("update"));
+        assert_eq!(winrust_settings_arg("windowsdefender:"), Some("security"));
+        assert_eq!(winrust_settings_arg("ms-settings:about"), Some("about"));
+
+        for keep_windows in [
+            "ms-settings:",
+            "ms-settings:privacy-notifications",
+            "ms-settings:notifications",
+            "ms-settings:privacy-location",
+            "ms-settings:yourinfo",
+            "ms-settings:appsfeatures-app?Example",
+            "ms-settings:printers",
+            "ms-settings:taskbar",
+        ] {
+            assert_eq!(winrust_settings_arg(keep_windows), None, "{keep_windows}");
+        }
     }
 }
