@@ -58,6 +58,8 @@ pub enum Ev {
     Explorer,
     /// Explorer reported that appbar positions changed (`ABN_POSCHANGED`).
     Strip,
+    /// Active input language of our window changed (`WM_INPUTLANGCHANGE`).
+    InputLang,
     /// The session ends; keep what must be kept.
     Ending,
     /// Another instance was started with this request.
@@ -242,6 +244,10 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 return DefWindowProcW(h, m, w, l);
             }
             WM_CLIPBOARDUPDATE => push(Ev::Clipboard),
+            WM_INPUTLANGCHANGE => {
+                push(Ev::InputLang);
+                return DefWindowProcW(h, m, w, l);
+            }
             WM_SETTINGCHANGE => push(Ev::Settings(w.0 as u32)),
             WM_DISPLAYCHANGE | WM_DPICHANGED => push(Ev::Display),
             WM_POWERBROADCAST => match w.0 as u32 {

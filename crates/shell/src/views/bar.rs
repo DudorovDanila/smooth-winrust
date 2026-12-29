@@ -310,6 +310,23 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
+            if st.cfg.bar.keyboard_layout {
+                if let Some(lang) = &st.layout {
+                    let label = if smooth_core::i18n::language_code() == "ru" { "Раскладка клавиатуры" } else { "Keyboard layout" };
+                    let from = f.x;
+                    f.gap(8.0);
+                    let w = f.sh.measure(&lang.code, 12.5, 600, None).0.max(f.sh.measure("RU", 12.5, 600, None).0).max(f.sh.measure("EN", 12.5, 600, None).0).ceil() + 1.0;
+                    f.add(w, |ui, r| ui.center(&lang.code, r, 12.5, 600, c.text));
+                    f.gap(8.0);
+                    let r = rect(from, 4.0, f.x - from, f.h - 8.0);
+                    if let Some(ui) = &mut f.ui {
+                        let s = ui.spot(r, label, 16.0, Act::SwitchLayout);
+                        s.alt = Act::Open(What::Menu(Menu::Bar));
+                        s.detail = lang.name.clone();
+                        s.tip = Some(lang.name.clone());
+                    }
+                }
+            }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
                 f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
@@ -784,5 +801,24 @@ mod tests {
         assert_eq!(super::spaced("482913"), "482 913");
         assert_eq!(super::spaced("1234"), "1234");
         assert_eq!(super::spaced("AB-12-CD"), "AB-12-CD");
+    }
+
+    #[test]
+    fn status_shows_fixed_width_keyboard_layout_button() {
+        use super::*;
+        use smooth_compose::Gfx;
+        let sh = Gfx::fonts().unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let mut st = State::new(Default::default(), look);
+        let without = size(&st, &sh, ctx, Island::Status).0;
+        st.layout = Some(smooth_platform::util::KeyboardLayout { hkl: 0x0419_0419, code: "RU".into(), name: "Russian".into() });
+        let with_ru = size(&st, &sh, ctx, Island::Status).0;
+        st.layout = Some(smooth_platform::util::KeyboardLayout { hkl: 0x0409_0409, code: "EN".into(), name: "English".into() });
+        let with_en = size(&st, &sh, ctx, Island::Status).0;
+        assert!(with_ru > without);
+        assert_eq!(with_ru, with_en, "switching RU <-> EN must not shift the bar");
+        st.cfg.bar.keyboard_layout = false;
+        assert_eq!(size(&st, &sh, ctx, Island::Status).0, without);
     }
 }

@@ -194,6 +194,8 @@ pub struct Bar {
     pub center_apps: bool,
     /// Pin the pill to the right corner of the bar.
     pub pill_in_corner: bool,
+    /// Show the active keyboard layout (`RU` / `EN`) inside the status island.
+    pub keyboard_layout: bool,
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
@@ -350,6 +352,7 @@ impl Default for Bar {
             floating_panels: false,
             center_apps: false,
             pill_in_corner: false,
+            keyboard_layout: true,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
@@ -506,6 +509,8 @@ mod tests {
         c.bar.floating_panels = true;
         c.bar.center_apps = true;
         c.bar.pill_in_corner = true;
+        assert!(c.bar.keyboard_layout);
+        c.bar.keyboard_layout = false;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

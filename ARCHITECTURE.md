@@ -209,8 +209,10 @@ sequenceDiagram
 - **Защита протокола (`request` / `usable`):** в запросе запрещены управляющие символы (нельзя внедрить лишние строки исключений или служебные команды); в ответах отбрасываются чужие диски, UNC-пути, `..`, ADS-потоки (`:`) и служебные сообщения пагинации; правила исключений перепроверяются на клиенте даже если они не уместились в 4 KiB запроса.
 - **Слияние с результатами Smooth (`crates/shell/src/search.rs`):** файлы от Rust Search получают скоринг с учётом приоритета приложений/команд и не пропадают при фоновом обновлении списка установленных программ (`search::refresh`).
 
-### 7.2. Хоткеи и меню WinRust
-- `crates/platform/src/keys.rs`: перехват `Win+E` (`0x45`) и `Win+I` (`0x49`) в `Key::Native`.
+### 7.2. Хоткеи, меню WinRust и индикатор раскладки клавиатуры
+- `crates/platform/src/keys.rs`: перехват `Win+E` (`0x45`) и `Win+I` (`0x49`) в `Key::Native`, а также пассивное обнаружение аккордов смены раскладки (`Alt+Shift`, `Ctrl+Shift`, `Win+Space`, IME-клавиши) через `Key::Layout` без перехвата самих клавиш.
+- `crates/platform/src/util.rs`: `keyboard_layout_hkl()` без аллокаций читает активный `HKL` целевого окна (учитывая `ApplicationFrameWindow` → `CoreWindow` и `GetGUIThreadInfo`), `keyboard_layout_info()` форматирует короткий код (`RU`/`EN`) и локализованное имя только при фактической смене `HKL`, а `switch_keyboard_layout()` переключает раскладку через `WM_INPUTLANGCHANGEREQUEST` (или `ActivateKeyboardLayout` для собственного окна Smooth).
+- `crates/shell/src/views/bar.rs` + `views/mod.rs`: отдельный бит `topic::LAYOUT` перерисовывает только `Island::Status` при смене языка; ширина кнопки фиксирована по `max("RU", "EN")`, поэтому панель не смещается.
 - `crates/shell/src/input.rs`: `App::native()` проверяет наличие `C:\Program Files\winrust-files\rs-files.exe` / `C:\Program Files\rust-settings\rust-settings.exe` и открывает их, либо откатывается на `explorer.exe` / `ms-settings:`.
 - `crates/shell/src/views/menu.rs`: добавлены пункты быстрого запуска инструментов WinRust, Krokiet и Argus в контекстное меню панели.
 

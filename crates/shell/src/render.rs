@@ -497,6 +497,11 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();
+    st.layout = Some(if smooth_core::i18n::language_code() == "ru" {
+        os::util::KeyboardLayout { hkl: 0x0419_0419, code: "RU".into(), name: "Русский (Россия)".into() }
+    } else {
+        os::util::KeyboardLayout { hkl: 0x0409_0409, code: "EN".into(), name: "English (United States)".into() }
+    });
     let picture = match wall {
         Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),
         None => None,

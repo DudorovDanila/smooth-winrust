@@ -1,17 +1,19 @@
 #requires -Version 5.1
-param([Parameter(Mandatory)][ValidateSet('Original', 'RustSearch', 'Tools', 'Custom')][string]$Version)
+param([Parameter(Mandatory)][ValidateSet('Original', 'RustSearch', 'Tools', 'V061', 'Custom')][string]$Version)
 
 $ErrorActionPreference = 'Stop'
 $directory = Join-Path $env:LOCALAPPDATA 'Programs\Smooth'
 $app = Join-Path $directory 'smooth.exe'
 $files = @{
     Custom = Join-Path $PSScriptRoot 'out\smooth-custom.exe'
+    V061 = Join-Path $PSScriptRoot 'out\smooth-0.6.1.exe'
     Tools = Join-Path $PSScriptRoot 'out\smooth-tools.exe'
     Original = Join-Path $directory 'smooth-0.6.0.original.bak'
     RustSearch = Join-Path $PSScriptRoot 'out\smooth.exe'
 }
 $hashes = @{
-    Custom = '8FB1D949598692D06103DC53E7EA282B1A25F27AA6B18F3AAE34535FE5C851B9'
+    Custom = 'D51216116A9B031493D8D61549CFB5CAB45C9FE4738DFD8AA6C47B723D3D135A'
+    V061 = '8FB1D949598692D06103DC53E7EA282B1A25F27AA6B18F3AAE34535FE5C851B9'
     Tools = '7E2CF0CB630956ADE1FAB373363654C44DF1E892EC7CBFE9282D796C14E0EA4F'
     Original = 'BF679294D0C67624F6A3B18CB7696F0D0ABE8DAB573194613A09F0ADFE42CFC8'
     RustSearch = 'FEEA456AA056D1813ABE29E230178B79F756147EA3B115FDFB541C9C3F8965B7'

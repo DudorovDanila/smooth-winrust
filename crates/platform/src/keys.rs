@@ -35,6 +35,8 @@ pub enum Key {
     Mute,
     /// A shortcut that belongs to Windows, but Windows did not get to see it. With Shift?
     Native(u16, bool),
+    /// A keyboard-layout toggle chord (Alt+Shift, Ctrl+Shift, Win+Space, IME key) was seen.
+    Layout,
 }
 
 /// Handle standalone Win while leaving Win combinations to Windows.
@@ -304,6 +306,19 @@ impl Machine {
     }
 }
 
+/// True for modifier chords or dedicated keys that may switch the Windows keyboard layout.
+fn layout_shortcut(v: VIRTUAL_KEY, down: bool, held: Held, win_used: bool) -> bool {
+    match v {
+        VK_LSHIFT | VK_RSHIFT | VK_SHIFT => held.alt || held.ctrl,
+        VK_LMENU | VK_RMENU | VK_MENU => held.shift,
+        VK_LCONTROL | VK_RCONTROL | VK_CONTROL => held.shift,
+        VK_SPACE => held.win,
+        VK_LWIN | VK_RWIN => !down && win_used,
+        VK_KANA | VK_JUNJA | VK_FINAL | VK_HANJA | VK_MODECHANGE => true,
+        _ => false,
+    }
+}
+
 /// The shortcuts of Windows that the shell can carry out by itself.
 fn native(v: VIRTUAL_KEY, shift: bool) -> bool {
     if shift {
@@ -363,7 +378,9 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     if v == VK_SNAPSHOT || down && v == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN)) {
                         SNIP.store(GetTickCount64(), Relaxed);
                     }
-                    m.agree(k.vkCode as u16, Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) }, k.time);
+                    let h = Held { win: held(VK_LWIN) || held(VK_RWIN), alt: held(VK_MENU), shift: held(VK_SHIFT), ctrl: held(VK_CONTROL) };
+                    let layout_hint = layout_shortcut(v, down, h, m.win && m.used);
+                    m.agree(k.vkCode as u16, h, k.time);
                     if on.switching && !m.alt && !held(VK_MENU) {
                         // Alt was released where we could not see it.
                         SWITCHING.store(false, Relaxed);
@@ -381,6 +398,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                             SWITCHING.store(true, Relaxed);
                         }
                         p(key);
+                    } else if layout_hint {
+                        if let Some(p) = post.as_ref() {
+                            p(Key::Layout);
+                        }
                     }
                     v
                 });
@@ -743,5 +764,18 @@ mod tests {
         let off = On { win: false, alt_tab: false, volume: false, clips: false, notes: false, ..ALL };
         let v = run(&mut Machine::default(), &off, &[(LWIN, true), (0x31, true), (0x56, true), (LWIN, false), (ALT, true), (TAB, true), (ALT, false), (VK_VOLUME_UP.0, true)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));
+    }
+    #[test]
+    fn layout_shortcuts_are_detected() {
+        let none = Held { win: false, alt: false, shift: false, ctrl: false };
+        assert!(layout_shortcut(VK_LSHIFT, false, Held { alt: true, ..none }, false));
+        assert!(layout_shortcut(VK_LMENU, false, Held { shift: true, ..none }, false));
+        assert!(layout_shortcut(VK_LSHIFT, false, Held { ctrl: true, ..none }, false));
+        assert!(layout_shortcut(VK_SPACE, true, Held { win: true, ..none }, false));
+        assert!(layout_shortcut(VK_LWIN, false, none, true));
+        assert!(!layout_shortcut(VK_LWIN, false, none, false));
+        assert!(!layout_shortcut(VK_A, true, none, false));
+        assert!(!layout_shortcut(VK_SPACE, true, none, false));
+        assert!(!layout_shortcut(VK_LSHIFT, false, none, false));
     }
 }

@@ -129,6 +129,12 @@ impl App {
                 wins::activate(h);
             }
             Act::ShowDesktop => self.show_desktop(),
+            Act::SwitchLayout => {
+                if util::switch_keyboard_layout(self.layout_target()) {
+                    self.layout_retry = true;
+                    self.later(Tick::Layout, 50);
+                }
+            }
             Act::CloseWindow(h) => {
                 wins::close(h);
                 self.st.wins.retain(|x| x.hwnd != h);

@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.2
+
+### New
+
+- **Keyboard layout indicator (`RU` / `EN`):** Shows the active window's input language inside the clock/status island (when 2 or more keyboard layouts are installed). Updates automatically on window focus changes and `Alt+Shift` / `Ctrl+Shift` / `Win+Space` with zero background polling overhead; clicking the indicator switches the active layout. Can be toggled under *Settings → Bar → Keyboard layout indicator* (`bar.keyboard_layout`).
+
 ## 0.6.1
 
 ### New

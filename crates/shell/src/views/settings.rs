@@ -262,6 +262,12 @@ fn rows(l: &mut List, p: Page) {
                 cfg.bar.pill_in_corner,
                 |c| c.bar.pill_in_corner ^= true,
             );
+            l.toggle(
+                if ru { "Индикатор раскладки" } else { "Keyboard layout indicator" },
+                if ru { "Показывать RU / EN рядом с часами; клик переключает язык" } else { "Show RU / EN next to the clock; click to switch" },
+                cfg.bar.keyboard_layout,
+                |c| c.bar.keyboard_layout ^= true,
+            );
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),

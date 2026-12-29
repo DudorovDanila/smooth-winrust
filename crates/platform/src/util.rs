@@ -161,6 +161,131 @@ fn language_name(id: u16) -> String {
     unsafe { windows::Win32::Globalization::LCIDToLocaleName(id as u32, Some(&mut name), 0) };
     text(&name)
 }
+/// The active keyboard input language, e.g. `RU` / `Русский (Россия)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyboardLayout {
+    pub hkl: isize,
+    pub code: String,
+    pub name: String,
+}
+
+fn input_target(h: isize) -> (HWND, HWND, u32) {
+    unsafe {
+        let top = if h != 0 { hwnd(h) } else { GetForegroundWindow() };
+        if top.is_invalid() {
+            return (HWND::default(), HWND::default(), 0);
+        }
+        let mut target = top;
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(top, &mut cls);
+        if n > 0 && String::from_utf16_lossy(&cls[..n as usize]) == "ApplicationFrameWindow" {
+            if let Ok(c) = FindWindowExW(Some(top), None, w!("Windows.UI.Core.CoreWindow"), None) {
+                if !c.is_invalid() {
+                    target = c;
+                }
+            }
+        }
+        let mut tid = GetWindowThreadProcessId(target, None);
+        if tid != 0 {
+            let mut gui = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+            if GetGUIThreadInfo(tid, &mut gui).is_ok() && !gui.hwndFocus.is_invalid() {
+                let focus_tid = GetWindowThreadProcessId(gui.hwndFocus, None);
+                if focus_tid != 0 {
+                    target = gui.hwndFocus;
+                    tid = focus_tid;
+                }
+            }
+        }
+        (top, target, tid)
+    }
+}
+
+fn layout_list() -> ([HKL; 32], usize) {
+    let mut all = [HKL::default(); 32];
+    let n = unsafe { GetKeyboardLayoutList(Some(&mut all)) }.max(0) as usize;
+    (all, n.min(all.len()))
+}
+
+fn layout_code(locale: &str) -> String {
+    let primary = locale.split(['-', '_']).next().unwrap_or("").trim();
+    if primary.is_empty() {
+        String::new()
+    } else {
+        primary.to_ascii_uppercase()
+    }
+}
+
+fn next_hkl(list: &[isize], current: isize) -> Option<isize> {
+    if list.len() < 2 {
+        return None;
+    }
+    let at = list.iter().position(|h| *h == current).or_else(|| list.iter().position(|h| (*h & 0xffff) == (current & 0xffff)));
+    Some(list[at.map_or(0, |i| (i + 1) % list.len())])
+}
+
+/// Active keyboard layout handle (`HKL`) for `h` (or foreground window if `0`).
+/// Returns `None` when fewer than two layouts are installed; zero heap allocations.
+pub fn keyboard_layout_hkl(h: isize) -> Option<isize> {
+    let (_, count) = layout_list();
+    if count <= 1 {
+        return None;
+    }
+    let (_, _, tid) = input_target(h);
+    let raw = unsafe {
+        let k = if tid != 0 { GetKeyboardLayout(tid) } else { HKL::default() };
+        if k.0.is_null() {
+            GetKeyboardLayout(0)
+        } else {
+            k
+        }
+    };
+    let hkl = raw.0 as isize;
+    (hkl != 0).then_some(hkl)
+}
+
+/// Human-readable short code (`RU`, `EN`, …) and display name for an `HKL`.
+pub fn keyboard_layout_info(hkl: isize) -> KeyboardLayout {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SLOCALIZEDDISPLAYNAME};
+    let locale = language_name((hkl as usize & 0xffff) as u16);
+    let code = layout_code(&locale);
+    let mut buf = [0u16; 128];
+    let n = unsafe { GetLocaleInfoEx(&HSTRING::from(&locale), LOCALE_SLOCALIZEDDISPLAYNAME, Some(&mut buf)) };
+    let name = if n > 0 { text(&buf) } else { locale.clone() };
+    KeyboardLayout { hkl, code: if code.is_empty() { "??".into() } else { code }, name }
+}
+
+/// Cycle the active keyboard layout for `h` (or the foreground window if `0`).
+pub fn switch_keyboard_layout(h: isize) -> bool {
+    let (all, count) = layout_list();
+    if count <= 1 {
+        return false;
+    }
+    let list: Vec<isize> = all[..count].iter().map(|k| k.0 as isize).collect();
+    let (top, target, tid) = input_target(h);
+    let cur = unsafe {
+        let k = if tid != 0 { GetKeyboardLayout(tid) } else { HKL::default() };
+        if k.0.is_null() {
+            GetKeyboardLayout(0)
+        } else {
+            k
+        }
+    }
+    .0 as isize;
+    let Some(next) = next_hkl(&list, cur) else { return false };
+    unsafe {
+        if target.is_invalid() || tid == GetCurrentThreadId() {
+            return ActivateKeyboardLayout(HKL(next as _), KLF_SETFORPROCESS).is_ok();
+        }
+        if PostMessageW(Some(target), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(next)).is_ok() {
+            return true;
+        }
+        if !top.is_invalid() && top != target {
+            return PostMessageW(Some(top), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(next)).is_ok();
+        }
+    }
+    false
+}
+
 /// The languages of the keyboards the user can switch between.
 pub fn typed_languages() -> Vec<String> {
     let mut all = [windows::Win32::UI::Input::KeyboardAndMouse::HKL::default(); 32];
@@ -396,5 +521,22 @@ mod tests {
     #[test]
     fn sums() {
         assert_eq!(super::sha256(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+    #[test]
+    fn keyboard_layout_codes_and_cycling() {
+        assert_eq!(super::layout_code("ru-RU"), "RU");
+        assert_eq!(super::layout_code("en-US"), "EN");
+        assert_eq!(super::layout_code("zh-Hans-CN"), "ZH");
+        assert_eq!(super::layout_code(""), "");
+        let ru = 0x0419_0419isize;
+        let en = 0x0409_0409isize;
+        assert_eq!(super::next_hkl(&[ru], ru), None);
+        assert_eq!(super::next_hkl(&[ru, en], ru), Some(en));
+        assert_eq!(super::next_hkl(&[ru, en], en), Some(ru));
+        // Matches by language id if the high layout word differs.
+        assert_eq!(super::next_hkl(&[ru, en], 0xF000_0419), Some(en));
+        let info = super::keyboard_layout_info(en);
+        assert_eq!(info.code, "EN");
+        assert!(!info.name.is_empty());
     }
 }

@@ -83,6 +83,8 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// Check the active keyboard layout after a toggle chord or click.
+    Layout,
 }
 
 struct TrayMenu {
@@ -233,6 +235,8 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// One extra layout check if the first arrived before the target window switched.
+    pub layout_retry: bool,
     quit: bool,
 }
 
@@ -330,6 +334,7 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            layout_retry: false,
             quit: false,
         };
         a.tidy();
@@ -339,6 +344,7 @@ impl App {
         }
         a.look();
         a.windows();
+        a.refresh_layout();
         a.build()?;
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
         // in build would queue a strip helper per screen ahead of that request.
@@ -608,6 +614,9 @@ impl App {
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
+                if !self.game && self.visible {
+                    self.refresh_layout();
+                }
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
@@ -714,6 +723,14 @@ impl App {
                 }
             }
             Tick::TrayMenu => self.tray_foreground(true),
+            Tick::Layout => {
+                let changed = self.refresh_layout();
+                if !changed && std::mem::take(&mut self.layout_retry) {
+                    self.later(Tick::Layout, 140);
+                } else {
+                    self.layout_retry = false;
+                }
+            }
         }
     }
 
@@ -726,6 +743,9 @@ impl App {
                     return;
                 }
                 self.active = on;
+                if on {
+                    self.refresh_layout();
+                }
                 if self.tray_menu.is_some() {
                     self.tray_foreground(false);
                     return;
@@ -805,6 +825,9 @@ impl App {
                 for s in &mut self.screens {
                     s.check_strip(&self.st);
                 }
+            }
+            Ev::InputLang => {
+                self.refresh_layout();
             }
             Ev::Ending => {
                 self.screen_time();
@@ -912,6 +935,34 @@ impl App {
             self.dirty |= topic::APPS;
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
+        self.refresh_layout();
+    }
+
+    /// Which window's keyboard layout the status bar represents and switches.
+    pub fn layout_target(&self) -> isize {
+        let fg = wins::foreground();
+        if self.screens.iter().any(|s| s.input == fg) && self.st.field.is_none() && self.before != 0 && wins::exists(self.before) {
+            self.before
+        } else {
+            fg
+        }
+    }
+    /// Refresh the cached keyboard layout; returns `true` only when it actually changed.
+    pub fn refresh_layout(&mut self) -> bool {
+        if !self.st.cfg.bar.keyboard_layout {
+            let changed = self.st.layout.take().is_some();
+            if changed {
+                self.dirty |= topic::LAYOUT;
+            }
+            return changed;
+        }
+        let hkl = util::keyboard_layout_hkl(self.layout_target());
+        if self.st.layout.as_ref().map(|l| l.hkl) != hkl {
+            self.st.layout = hkl.map(util::keyboard_layout_info);
+            self.dirty |= topic::LAYOUT;
+            return true;
+        }
+        false
     }
 
     pub fn message(&mut self, m: Msg) {
@@ -984,6 +1035,7 @@ impl App {
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);
+                self.refresh_layout();
                 if self.game {
                     self.after(Tick::Windows, 40);
                 }
@@ -2183,6 +2235,9 @@ impl App {
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);
+        }
+        if was.bar.keyboard_layout != now.bar.keyboard_layout {
+            self.refresh_layout();
         }
         self.dirty = topic::ALL;
     }
