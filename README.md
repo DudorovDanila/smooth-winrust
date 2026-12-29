@@ -1,11 +1,12 @@
 <p align="center"><img src="docs/images/banner.webp" width="100%" alt="Панель Smooth поверх обоев: стекло подстраивается под их цвета, пилюля показывает музыку, уведомления и громкость"></p>
 <h1 align="center">Smooth (WinRust &amp; Custom Edition)</h1>
 <p align="center">Нативная оболочка для Windows 11 на Rust: стеклянная панель задач, быстрый поиск файлов через Rust Search, живой Alt+Tab с закрытием окон и гибкая раскладка островков.</p>
-<p align="center"><a href="ARCHITECTURE.md">Архитектура</a> · <a href="docs/DESIGN.md">Upstream Design</a> · <a href="CHANGELOG.md">История изменений</a> · <a href="LICENSE">GPL-3.0</a></p>
+<p align="center"><a href="https://github.com/DudorovDanila/smooth-winrust/actions/workflows/ci.yml"><img src="https://github.com/DudorovDanila/smooth-winrust/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
+<p align="center"><a href="https://github.com/DudorovDanila/smooth-winrust/releases/latest">Релизы</a> · <a href="ARCHITECTURE.md">Архитектура</a> · <a href="docs/DESIGN.md">Upstream Design</a> · <a href="CHANGELOG.md">История изменений</a> · <a href="LICENSE">GPL-3.0</a></p>
 
 ![Тёмная тема Smooth: быстрые настройки, домашняя панель и Пуск над панелью](docs/images/dark.jpg)
 
-Репозиторий представляет собой форк и локальную сборку [fursonek/smooth](https://github.com/fursonek/smooth) `v0.6.0` (базовый коммит `f8599a8`), адаптированную для совместной работы с [WinRust](https://github.com/HuhDept/WinRust) и дополненную улучшениями `Alt+Tab` и раскладки панели задач.
+Репозиторий представляет собой форк и локальную сборку [fursonek/smooth](https://github.com/fursonek/smooth) `v0.6.0` (базовый коммит `f8599a8`, текущая версия форка `0.6.1`), адаптированную для совместной работы с [WinRust](https://github.com/HuhDept/WinRust) и дополненную улучшениями `Alt+Tab`, раскладки панели задач и автообновлением из `DudorovDanila/smooth-winrust`.
 
 Smooth полностью заменяет штатную панель задач Windows 11, меню «Пуск», переключатель `Alt+Tab` и быстрые настройки одним нативным исполняемым файлом без браузерного движка, сторонних сервисов и учётных записей.
 

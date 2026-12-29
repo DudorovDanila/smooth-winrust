@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.1
+
+### New
+
+- **Rust Search (WinRust 0.9.0):** Start file search queries local `rs-search-<drive>` named pipes directly with SID ownership checks, exclusion rules (`%APPDATA%\WinRust\search-exclude.txt`), result ranking, and automatic fallback to Windows Search.
+- **WinRust ecosystem integration:** `Win+E` launches WinRust Explorer (`rs-files.exe`), `Win+I` launches WinRust Settings (`rust-settings.exe`), and the bar context menu includes quick entries for WinRust Explorer, WinRust Settings, WinRust Shortcuts, Krokiet, and Argus.
+- **Alt+Tab window close button:** Every window card in the Alt+Tab switcher now has a top-right `×` button above the live preview so unwanted windows can be closed directly while holding `Alt`.
+- **Centered apps & right-corner pill:** Added `center_apps` and `pill_in_corner` options under `[bar]` and *Settings → Bar* to keep the apps island strictly centred while pinning the music/alerts pill to the right corner (with Start and Clipboard anchored to the centre apps island).
+- **Fork self-updater & tooling:** Built-in updates now point to `DudorovDanila/smooth-winrust`, with `Switch-Smooth.ps1`, `Apply-Smooth-Custom.cmd`, `Switch-Folders.ps1`, updated `README.md`, and `ARCHITECTURE.md`.
+
 ## 0.6.0
 
 ### New
