@@ -33,6 +33,8 @@ jobs:
       - run: cargo build --release --locked -p smooth-shell
       - name: It says what it should
         run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
+      - name: It starts on a fresh Windows, without the Visual C++ runtime
+        run: "! grep -aqi vcruntime140 target/release/smooth.exe"
       - name: Package and verify checksum
         run: |
           mkdir -p out
